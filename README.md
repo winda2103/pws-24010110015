@@ -83,3 +83,4 @@ Base URL API:
 Semua request API menggunakan header:
 
 `Accept: application/json`
+Project ini telah diuji menggunakan Postman.
