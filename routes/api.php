@@ -1,34 +1,44 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CityController;
+use App\Http\Controllers\Api\DistrictController;
+use App\Http\Controllers\Api\ProvinceController;
 use Illuminate\Support\Facades\Route;
 
-use App\Http\Controllers\Api\ProvinceController;
-use App\Http\Controllers\CityController;
-use App\Http\Controllers\DistrictController;
+// Autentikasi
+Route::prefix('auth')->group(function () {
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('refresh', [AuthController::class, 'refresh']);
 
-// Endpoint User
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+    Route::middleware('auth:api')->group(function () {
+        Route::get('me', [AuthController::class, 'me']);
+        Route::post('logout', [AuthController::class, 'logout']);
+    });
+});
 
-// Province
-Route::apiResource('provinces', ProvinceController::class);
+// Province, City, District: wajib login
+Route::middleware('auth:api')->group(function () {
+    // Semua user yang login boleh membaca
+    Route::apiResource('provinces', ProvinceController::class)->only(['index', 'show']);
+    Route::apiResource('cities', CityController::class)->only(['index', 'show']);
+    Route::apiResource('districts', DistrictController::class)->only(['index', 'show']);
+    Route::get('provinces/{province}/cities', [CityController::class, 'byProvince']);
+    Route::get('cities/{city}/districts', [DistrictController::class, 'byCity']);
 
-// City
-Route::apiResource('cities', CityController::class);
+    // Hanya admin yang boleh menulis province
+    Route::apiResource('provinces', ProvinceController::class)->except(['index', 'show'])
+        ->middleware('can:manage-provinces');
 
-// Menampilkan semua City berdasarkan Province.
-Route::get(
-    '/provinces/{provinceId}/cities',
-    [CityController::class, 'byProvince']
-);
+    // Admin dan operator boleh menulis city dan district
+    Route::middleware('can:manage-regions')->group(function () {
+        Route::apiResource('cities', CityController::class)->except(['index', 'show']);
+        Route::apiResource('districts', DistrictController::class)->except(['index', 'show']);
+    });
 
-// District
-Route::apiResource('districts', DistrictController::class);
-
-// Menampilkan semua District berdasarkan City.
-Route::get(
-    '/cities/{cityId}/districts',
-    [DistrictController::class, 'byCity']
-);
+    // Hanya admin yang boleh memulihkan data yang terhapus
+    Route::middleware('can:restore-regions')->group(function () {
+        Route::post('cities/{id}/restore', [CityController::class, 'restore']);
+        Route::post('districts/{id}/restore', [DistrictController::class, 'restore']);
+    });
+});

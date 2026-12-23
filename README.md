@@ -1,86 +1,58 @@
-# REST API Wilayah — City dan District
-
 ## Identitas Mahasiswa
 
 - **Nama: Winda**
 - **NIM: 24010110015**
-- **Provinsi: Banten**
 
-## Perhitungan Nomor Provinsi
+## Tugas 3: JWT dan Hak Akses
 
-Dua digit terakhir NIM adalah **15**.
+Peran pengguna: `admin`, `operator`, dan `user`. Semua endpoint City dan District memerlukan token JWT.
 
-Rumus:
+| Endpoint | Tanpa token | user | operator | admin |
+|---|---|---|---|---|
+| GET provinces, cities, districts | 401 | 200 | 200 | 200 |
+| POST, PUT, PATCH, DELETE /api/provinces | 401 | 403 | 403 | ✓ |
+| POST, PUT, PATCH, DELETE /api/cities dan /api/districts | 401 | 403 | ✓ | ✓ |
+| POST /api/cities/{id}/restore dan /api/districts/{id}/restore | 401 | 403 | 403 | ✓ |
 
-`(dua digit terakhir NIM mod 38) + 1`
+Akun uji (dibuat oleh `php artisan migrate:fresh --seed`):
 
-Perhitungan:
-
-`(15 mod 38) + 1 = 16`
-
-Berdasarkan tabel provinsi pada soal, nomor 16 adalah **Banten**, dengan kode wilayah Kemendagri **36**.
-
-## Deskripsi Project
-
-Project ini merupakan REST API wilayah menggunakan Laravel 13 dan database MySQL `webservice-laravel`.
-
-Project memiliki tiga entitas utama:
-- Province
-- City
-- District
-
-City berelasi dengan Province, sedangkan District berelasi dengan City.
-
-## Daftar Endpoint City
-
-| Method | Endpoint | Keterangan |
+| Email | Password | Peran |
 |---|---|---|
-| GET | `/api/cities` | Menampilkan semua City dengan pagination |
-| GET | `/api/cities/{city}` | Menampilkan detail City beserta Province |
-| GET | `/api/provinces/{province}/cities` | Menampilkan City berdasarkan Province |
-| POST | `/api/cities` | Menambahkan City |
-| PUT | `/api/cities/{city}` | Mengubah seluruh data City |
-| PATCH | `/api/cities/{city}` | Mengubah sebagian data City |
-| DELETE | `/api/cities/{city}` | Menghapus City secara soft delete |
+| admin@example.com | admin123 | admin |
+| operator@example.com | operator123 | operator |
+| user@example.com | user123 | user |
 
-## Daftar Endpoint District
+### Contoh respons restore berhasil (200)
 
-| Method | Endpoint | Keterangan |
-|---|---|---|
-| GET | `/api/districts` | Menampilkan semua District dengan pagination |
-| GET | `/api/districts/{district}` | Menampilkan detail District beserta City |
-| GET | `/api/cities/{city}/districts` | Menampilkan District berdasarkan City |
-| POST | `/api/districts` | Menambahkan District |
-| PUT | `/api/districts/{district}` | Mengubah seluruh data District |
-| PATCH | `/api/districts/{district}` | Mengubah sebagian data District |
-| DELETE | `/api/districts/{district}` | Menghapus District secara soft delete |
+`POST /api/cities/5/restore` dengan token admin:
 
-## Validasi dan Penghapusan
+```json
+{
+    "data": {
+        "id": 5,
+        "province_id": 1,
+        "code": "99.99",
+        "name": "Kota Uji",
+        "created_at": "2026-12-23T05:11:17.000000Z",
+        "updated_at": "2026-12-23T05:23:35.000000Z"
+    }
+}
+```
 
-- `province_id` harus mengacu pada Province yang tersedia.
-- `city_id` harus mengacu pada City yang tersedia.
-- `code` wajib unik, berupa string, dan maksimal 10 karakter.
-- `name` wajib berupa string dan maksimal 100 karakter.
-- PUT wajib mengirimkan seluruh field.
-- PATCH dapat mengirimkan sebagian field.
-- Data induk yang masih memiliki data anak tidak dapat dihapus.
-- Penghapusan data menggunakan soft delete.
+### Contoh respons restore ditolak (409)
 
-## Menjalankan Project
+`POST /api/cities/6/restore` dengan token admin, saat provinsinya sudah dihapus:
 
-1. Clone repository.
-2. Jalankan `composer install`.
-3. Salin `.env.example` menjadi `.env`.
-4. Sesuaikan konfigurasi database.
-5. Jalankan `php artisan key:generate`.
-6. Jalankan `php artisan migrate --seed`.
-7. Jalankan server dengan `php artisan serve`.
+```json
+{
+    "message": "Province is deleted."
+}
+```
 
-Base URL API:
+`POST /api/districts/9/restore` dengan token admin, saat kotanya sudah dihapus:
 
-`http://127.0.0.1:8000`
-
-Semua request API menggunakan header:
-
-`Accept: application/json`
-Project ini telah diuji menggunakan Postman.
+```json
+{
+    "message": "City is deleted."
+}
+```
