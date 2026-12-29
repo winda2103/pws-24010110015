@@ -7,30 +7,93 @@ use App\Http\Requests\CityRequest;
 use App\Http\Resources\CityResource;
 use App\Models\City;
 use App\Models\Province;
+use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as ScrambleResponse;
 
 class CityController extends Controller
 {
+    /**
+     * Menampilkan daftar seluruh kota.
+     *
+     * Hak akses: Semua pengguna yang sudah login.
+     */
+    #[QueryParameter(
+        'page',
+        description: 'Nomor halaman data yang ingin ditampilkan.',
+        type: 'integer',
+        example: 1
+    )]
     public function index()
     {
-        return CityResource::collection(City::orderBy('code')->paginate(10));
+        return CityResource::collection(
+            City::orderBy('code')->paginate(10)
+        );
     }
 
-    /** GET /provinces/{province}/cities */
+    /**
+     * Menampilkan daftar kota berdasarkan provinsi.
+     *
+     * Hak akses: Semua pengguna yang sudah login.
+     */
+    #[QueryParameter(
+        'page',
+        description: 'Nomor halaman data yang ingin ditampilkan.',
+        type: 'integer',
+        example: 1
+    )]
+    #[ScrambleResponse(
+        404,
+        'Provinsi tidak ditemukan.',
+        type: 'array{message:string}'
+    )]
     public function byProvince(Province $province)
     {
-        return CityResource::collection($province->cities()->orderBy('code')->paginate(10));
+        return CityResource::collection(
+            $province->cities()->orderBy('code')->paginate(10)
+        );
     }
 
+    /**
+     * Menambahkan data kota baru.
+     *
+     * Hak akses: Admin dan Operator dengan izin manage-regions.
+     *
+     * @return CityResource
+     */
     public function store(CityRequest $request)
     {
-        return new CityResource(City::create($request->validated()));
+        $city = City::create($request->validated());
+
+        return (new CityResource($city))
+            ->response()
+            ->setStatusCode(201);
     }
 
+    /**
+     * Menampilkan detail satu kota.
+     *
+     * Hak akses: Semua pengguna yang sudah login.
+     */
+    #[ScrambleResponse(
+        404,
+        'Data kota tidak ditemukan.',
+        type: 'array{message:string}'
+    )]
     public function show(City $city)
     {
         return new CityResource($city->load('province'));
     }
 
+    /**
+     * Memperbarui data kota.
+     *
+     * Hak akses: Admin dan Operator dengan izin manage-regions.
+     */
+    #[ScrambleResponse(
+        404,
+        'Data kota yang akan diperbarui tidak ditemukan.',
+        type: 'array{message:string}'
+    )]
     public function update(CityRequest $request, City $city)
     {
         $city->update($request->validated());
@@ -38,24 +101,61 @@ class CityController extends Controller
         return new CityResource($city);
     }
 
+    /**
+     * Menghapus data kota.
+     *
+     * Penghapusan ditolak jika kota masih memiliki kecamatan aktif.
+     *
+     * Hak akses: Admin dan Operator dengan izin manage-regions.
+     */
+    #[ScrambleResponse(
+        404,
+        'Data kota yang akan dihapus tidak ditemukan.',
+        type: 'array{message:string}'
+    )]
+    #[ScrambleResponse(
+        409,
+        'Kota tidak dapat dihapus karena masih memiliki kecamatan.',
+        type: 'array{message:string}'
+    )]
     public function destroy(City $city)
     {
-        abort_if($city->districts()->exists(), 409, 'City still has districts.');
+        abort_if(
+            $city->districts()->exists(),
+            409,
+            'City still has districts.'
+        );
 
         $city->delete();
 
         return response()->noContent();
     }
 
-    /** POST /cities/{id}/restore */
+    /**
+     * Memulihkan data kota yang sudah dihapus.
+     *
+     * Provinsi induk harus dalam keadaan aktif.
+     *
+     * Hak akses: Pengguna dengan izin restore-regions.
+     */
+    #[ScrambleResponse(
+        404,
+        'Data kota yang akan dipulihkan tidak ditemukan.',
+        type: 'array{message:string}'
+    )]
+    #[ScrambleResponse(
+        409,
+        'Kota tidak dapat dipulihkan karena provinsi induknya masih terhapus.',
+        type: 'array{message:string}'
+    )]
     public function restore(int $id)
     {
-        // Hanya mencari di data yang terhapus, otomatis 404 "Data not found."
         $city = City::onlyTrashed()->findOrFail($id);
 
-        // Induk (province) harus aktif dulu
         abort_if(
-            Province::onlyTrashed()->whereKey($city->province_id)->exists(),
+            Province::onlyTrashed()
+                ->whereKey($city->province_id)
+                ->exists(),
             409,
             'Province is deleted.'
         );

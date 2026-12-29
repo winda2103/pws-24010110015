@@ -2,12 +2,15 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\District;
 use App\Models\City;
+use App\Models\District;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
 
 class DistrictSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
     public function run(): void
     {
         $districts = [
@@ -44,7 +47,7 @@ class DistrictSeeder extends Seeder
         foreach ($districts as $item) {
             $city = City::where('code', $item['city_code'])->first();
 
-            if (!$city) {
+            if (! $city) {
                 continue;
             }
 

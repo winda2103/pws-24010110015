@@ -7,30 +7,78 @@ use App\Http\Requests\DistrictRequest;
 use App\Http\Resources\DistrictResource;
 use App\Models\City;
 use App\Models\District;
+use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as ScrambleResponse;
 
 class DistrictController extends Controller
 {
+    /**
+     * Menampilkan daftar seluruh kecamatan.
+     *
+     * Hak akses: Semua pengguna yang sudah login.
+     */
+    #[QueryParameter(
+        'page',
+        description: 'Nomor halaman data yang ingin ditampilkan.',
+        type: 'integer',
+        example: 1
+    )]
     public function index()
     {
-        return DistrictResource::collection(District::orderBy('code')->paginate(10));
+        return DistrictResource::collection(
+            District::orderBy('code')->paginate(10)
+        );
     }
 
-    /** GET /cities/{city}/districts */
+    /**
+     * Menampilkan daftar kecamatan berdasarkan kota.
+     *
+     * Hak akses: Semua pengguna yang sudah login.
+     */
+    #[QueryParameter(
+        'page',
+        description: 'Nomor halaman data yang ingin ditampilkan.',
+        type: 'integer',
+        example: 1
+    )]
     public function byCity(City $city)
     {
-        return DistrictResource::collection($city->districts()->orderBy('code')->paginate(10));
+        return DistrictResource::collection(
+            $city->districts()->orderBy('code')->paginate(10)
+        );
     }
 
+    /**
+     * Menambahkan data kecamatan baru.
+     *
+     * Hak akses: Admin dan Operator dengan izin manage-regions.
+     *
+     * @return DistrictResource
+     */
     public function store(DistrictRequest $request)
     {
-        return new DistrictResource(District::create($request->validated()));
+        $district = District::create($request->validated());
+
+        return (new DistrictResource($district))
+            ->response()
+            ->setStatusCode(201);
     }
 
+    /**
+     * Menampilkan detail satu kecamatan.
+     *
+     * Hak akses: Semua pengguna yang sudah login.
+     */
     public function show(District $district)
     {
         return new DistrictResource($district->load('city'));
     }
 
+    /**
+     * Memperbarui data kecamatan.
+     *
+     * Hak akses: Admin dan Operator dengan izin manage-regions.
+     */
     public function update(DistrictRequest $request, District $district)
     {
         $district->update($request->validated());
@@ -38,6 +86,11 @@ class DistrictController extends Controller
         return new DistrictResource($district);
     }
 
+    /**
+     * Menghapus data kecamatan.
+     *
+     * Hak akses: Admin dan Operator dengan izin manage-regions.
+     */
     public function destroy(District $district)
     {
         $district->delete();
@@ -45,15 +98,31 @@ class DistrictController extends Controller
         return response()->noContent();
     }
 
-    /** POST /districts/{id}/restore */
+    /**
+     * Memulihkan data kecamatan yang sudah dihapus.
+     *
+     * Kota induk harus dalam keadaan aktif.
+     *
+     * Hak akses: Pengguna dengan izin restore-regions.
+     */
+    #[ScrambleResponse(
+        404,
+        'Data kecamatan yang akan dipulihkan tidak ditemukan.',
+        type: 'array{message:string}'
+    )]
+    #[ScrambleResponse(
+        409,
+        'Kecamatan tidak dapat dipulihkan karena kota induknya masih terhapus.',
+        type: 'array{message:string}'
+    )]
     public function restore(int $id)
     {
-        // Hanya mencari di data yang terhapus, otomatis 404 "Data not found."
         $district = District::onlyTrashed()->findOrFail($id);
 
-        // Induk (city) harus aktif dulu
         abort_if(
-            City::onlyTrashed()->whereKey($district->city_id)->exists(),
+            City::onlyTrashed()
+                ->whereKey($district->city_id)
+                ->exists(),
             409,
             'City is deleted.'
         );

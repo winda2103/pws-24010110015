@@ -3,7 +3,7 @@
     "info": {
         "title": "Laravel",
         "version": "0.0.1",
-        "description": "REST API data province, city, dan district untuk praktikum Pemrograman Web Service.\n\n**Autentikasi:** login di `POST /auth/login`, lalu kirim token di header\n`Authorization: Bearer <access_token>`. Token berlaku 60 menit.\n\n**Hak akses:** semua user yang login boleh membaca. Menambah, mengubah,\ndan menghapus province hanya untuk admin. City dan district boleh dikelola\nadmin dan operator. Memulihkan city dan district yang terhapus hanya untuk admin."
+        "description": "# REST API Data Wilayah\n\nREST API ini digunakan untuk mengelola data wilayah administratif Indonesia,\nyang terdiri dari Provinsi (Province), Kota (City), dan Kecamatan (District).\n\n## Autentikasi\n\nAPI menggunakan autentikasi JWT (JSON Web Token).\n\n1. Login melalui `POST /auth/login` menggunakan email dan password.\n2. Salin nilai `access_token` dari respons login.\n3. Sertakan token pada setiap endpoint yang membutuhkan autentikasi\n   melalui header:\n\n   `Authorization: Bearer <access_token>`\n\nToken berlaku selama 60 menit.\n\nEndpoint autentikasi:\n- `POST /auth/login` \u2014 Login dan memperoleh token.\n- `POST /auth/refresh` \u2014 Memperbarui token.\n- `GET /auth/me` \u2014 Melihat informasi pengguna yang sedang login.\n- `POST /auth/logout` \u2014 Logout dan membatalkan token.\n\n## Hak Akses Pengguna\n\nSeluruh endpoint data wilayah memerlukan autentikasi.\n\n| Role | Hak Akses |\n|------|-----------|\n| Admin | Membaca, menambah, mengubah, dan menghapus Province, City, dan District. Admin juga dapat memulihkan City dan District yang terhapus. |\n| Operator | Membaca serta mengelola (menambah, mengubah, dan menghapus) City dan District. |\n| User (Mahasiswa) | Hanya membaca data Province, City, dan District. |\n\n## Data Wilayah\n\n### Province\nMengelola data provinsi beserta informasi wilayahnya.\n\n### City\nMengelola data kota berdasarkan provinsi.\n\n### District\nMengelola data kecamatan berdasarkan kota.\n\n## Penghapusan dan Pemulihan Data\n\nPenghapusan data menggunakan mekanisme Soft Deletes sehingga data masih dapat dipulihkan.\n\n- Penghapusan City ditolak dengan HTTP 409 apabila masih memiliki District aktif.\n- Pemulihan City ditolak dengan HTTP 409 apabila Province induknya masih terhapus.\n- Pemulihan District ditolak dengan HTTP 409 apabila City induknya masih terhapus.\n- Data yang tidak ditemukan atau tidak tersedia untuk dipulihkan menghasilkan HTTP 404.\n\n## Audit Log\n\nSetiap aktivitas pembuatan, perubahan, penghapusan, dan pemulihan data wilayah dicatat melalui audit log.\n\nInformasi audit meliputi:\n- Jenis aktivitas.\n- ID pengguna yang melakukan aktivitas.\n- ID data yang berubah.\n- Nilai lama dan nilai baru dari kolom yang berubah.\n- Request ID untuk identifikasi permintaan API."
     },
     "servers": [
         {
@@ -138,24 +138,6 @@
                                 }
                             }
                         }
-                    },
-                    "401": {
-                        "description": "Token tidak ada, rusak, sudah di-blaclist, atau melewati batas refresh",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "message": {
-                                            "type": "string"
-                                        }
-                                    },
-                                    "required": [
-                                        "message"
-                                    ]
-                                }
-                            }
-                        }
                     }
                 },
                 "security": []
@@ -199,15 +181,8 @@
                     "Auth"
                 ],
                 "responses": {
-                    "200": {
-                        "description": "",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "No content"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -218,8 +193,21 @@
         "/cities": {
             "get": {
                 "operationId": "cities.index",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan daftar seluruh kota",
                 "tags": [
                     "City"
+                ],
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Nomor halaman data yang ingin ditampilkan.",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 1
+                    }
                 ],
                 "responses": {
                     "200": {
@@ -368,6 +356,8 @@
             },
             "post": {
                 "operationId": "cities.store",
+                "description": "Hak akses: Admin dan Operator dengan izin manage-regions.",
+                "summary": "Menambahkan data kota baru",
                 "tags": [
                     "City"
                 ],
@@ -415,6 +405,8 @@
         "/cities/{city}": {
             "get": {
                 "operationId": "cities.show",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan detail satu kota",
                 "tags": [
                     "City"
                 ],
@@ -459,7 +451,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Data kota tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -468,6 +475,8 @@
             },
             "put": {
                 "operationId": "cities.update",
+                "description": "Hak akses: Admin dan Operator dengan izin manage-regions.",
+                "summary": "Memperbarui data kota",
                 "tags": [
                     "City"
                 ],
@@ -512,7 +521,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Data kota yang akan diperbarui tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
@@ -527,6 +551,8 @@
             },
             "delete": {
                 "operationId": "cities.destroy",
+                "description": "Penghapusan ditolak jika kota masih memiliki kecamatan aktif.\n\nHak akses: Admin dan Operator dengan izin manage-regions.",
+                "summary": "Menghapus data kota",
                 "tags": [
                     "City"
                 ],
@@ -546,18 +572,14 @@
                         "description": "No content"
                     },
                     "409": {
-                        "description": "An error",
+                        "description": "Kota tidak dapat dihapus karena masih memiliki kecamatan.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
                                         "message": {
-                                            "type": "string",
-                                            "description": "Error overview.",
-                                            "examples": [
-                                                "City still has districts."
-                                            ]
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -568,7 +590,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Data kota yang akan dihapus tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
@@ -582,7 +619,8 @@
         "/provinces/{province}/cities": {
             "get": {
                 "operationId": "city.byProvince",
-                "summary": "GET /provinces/{province}/cities",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan daftar kota berdasarkan provinsi",
                 "tags": [
                     "City"
                 ],
@@ -595,6 +633,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Nomor halaman data yang ingin ditampilkan.",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 1
                     }
                 ],
                 "responses": {
@@ -738,7 +785,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Provinsi tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -749,7 +811,8 @@
         "/cities/{id}/restore": {
             "post": {
                 "operationId": "city.restore",
-                "summary": "POST /cities/{id}/restore",
+                "description": "Provinsi induk harus dalam keadaan aktif.\n\nHak akses: Pengguna dengan izin restore-regions.",
+                "summary": "Memulihkan data kota yang sudah dihapus",
                 "tags": [
                     "City"
                 ],
@@ -783,18 +846,14 @@
                         }
                     },
                     "409": {
-                        "description": "An error",
+                        "description": "Kota tidak dapat dipulihkan karena provinsi induknya masih terhapus.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
                                         "message": {
-                                            "type": "string",
-                                            "description": "Error overview.",
-                                            "examples": [
-                                                "Province is deleted."
-                                            ]
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -809,6 +868,24 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "description": "Data kota yang akan dipulihkan tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -816,8 +893,21 @@
         "/districts": {
             "get": {
                 "operationId": "districts.index",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan daftar seluruh kecamatan",
                 "tags": [
                     "District"
+                ],
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Nomor halaman data yang ingin ditampilkan.",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 1
+                    }
                 ],
                 "responses": {
                     "200": {
@@ -966,6 +1056,8 @@
             },
             "post": {
                 "operationId": "districts.store",
+                "description": "Hak akses: Admin dan Operator dengan izin manage-regions.",
+                "summary": "Menambahkan data kecamatan baru",
                 "tags": [
                     "District"
                 ],
@@ -1013,6 +1105,8 @@
         "/districts/{district}": {
             "get": {
                 "operationId": "districts.show",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan detail satu kecamatan",
                 "tags": [
                     "District"
                 ],
@@ -1066,6 +1160,8 @@
             },
             "put": {
                 "operationId": "districts.update",
+                "description": "Hak akses: Admin dan Operator dengan izin manage-regions.",
+                "summary": "Memperbarui data kecamatan",
                 "tags": [
                     "District"
                 ],
@@ -1125,6 +1221,8 @@
             },
             "delete": {
                 "operationId": "districts.destroy",
+                "description": "Hak akses: Admin dan Operator dengan izin manage-regions.",
+                "summary": "Menghapus data kecamatan",
                 "tags": [
                     "District"
                 ],
@@ -1158,7 +1256,8 @@
         "/cities/{city}/districts": {
             "get": {
                 "operationId": "district.byCity",
-                "summary": "GET /cities/{city}/districts",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan daftar kecamatan berdasarkan kota",
                 "tags": [
                     "District"
                 ],
@@ -1171,6 +1270,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Nomor halaman data yang ingin ditampilkan.",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 1
                     }
                 ],
                 "responses": {
@@ -1325,7 +1433,8 @@
         "/districts/{id}/restore": {
             "post": {
                 "operationId": "district.restore",
-                "summary": "POST /districts/{id}/restore",
+                "description": "Kota induk harus dalam keadaan aktif.\n\nHak akses: Pengguna dengan izin restore-regions.",
+                "summary": "Memulihkan data kecamatan yang sudah dihapus",
                 "tags": [
                     "District"
                 ],
@@ -1359,18 +1468,14 @@
                         }
                     },
                     "409": {
-                        "description": "An error",
+                        "description": "Kecamatan tidak dapat dipulihkan karena kota induknya masih terhapus.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
                                         "message": {
-                                            "type": "string",
-                                            "description": "Error overview.",
-                                            "examples": [
-                                                "City is deleted."
-                                            ]
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -1385,6 +1490,24 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "description": "Data kecamatan yang akan dipulihkan tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1392,8 +1515,8 @@
         "/provinces": {
             "get": {
                 "operationId": "provinces.index",
-                "description": "Mengembalikan Province per halaman (10 data) diurutkan berdasarkan id.",
-                "summary": "Daftar Province",
+                "description": "Data ditampilkan sebanyak 10 data per halaman\ndan diurutkan berdasarkan ID.\n\nHak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan daftar seluruh provinsi",
                 "tags": [
                     "Province"
                 ],
@@ -1401,11 +1524,12 @@
                     {
                         "name": "page",
                         "in": "query",
-                        "description": "Nomor Halaman",
+                        "description": "Nomor halaman data yang ingin ditampilkan.",
                         "schema": {
                             "type": "integer",
                             "default": 1
-                        }
+                        },
+                        "example": 1
                     }
                 ],
                 "responses": {
@@ -1555,6 +1679,8 @@
             },
             "post": {
                 "operationId": "provinces.store",
+                "description": "Hak akses: Admin dengan izin manage-provinces.",
+                "summary": "Menambahkan data provinsi baru",
                 "tags": [
                     "Province"
                 ],
@@ -1602,6 +1728,8 @@
         "/provinces/{province}": {
             "get": {
                 "operationId": "provinces.show",
+                "description": "Hak akses: Semua pengguna yang sudah login.",
+                "summary": "Menampilkan detail satu provinsi",
                 "tags": [
                     "Province"
                 ],
@@ -1636,7 +1764,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Data provinsi tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -1645,6 +1788,8 @@
             },
             "put": {
                 "operationId": "provinces.update",
+                "description": "Hak akses: Admin dengan izin manage-provinces.",
+                "summary": "Memperbarui data provinsi",
                 "tags": [
                     "Province"
                 ],
@@ -1689,7 +1834,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Data provinsi yang akan diperbarui tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
@@ -1704,6 +1864,8 @@
             },
             "delete": {
                 "operationId": "provinces.destroy",
+                "description": "Penghapusan ditolak apabila provinsi masih memiliki kota aktif.\n\nHak akses: Admin dengan izin manage-provinces.",
+                "summary": "Menghapus data provinsi",
                 "tags": [
                     "Province"
                 ],
@@ -1723,18 +1885,14 @@
                         "description": "No content"
                     },
                     "409": {
-                        "description": "An error",
+                        "description": "Provinsi tidak dapat dihapus karena masih memiliki kota.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
                                         "message": {
-                                            "type": "string",
-                                            "description": "Error overview.",
-                                            "examples": [
-                                                "Province still has cities."
-                                            ]
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -1745,7 +1903,22 @@
                         }
                     },
                     "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                        "description": "Data provinsi yang akan dihapus tidak ditemukan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
