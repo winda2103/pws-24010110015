@@ -6,68 +6,47 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ProvinceRequest;
 use App\Http\Resources\ProvinceResource;
 use App\Models\Province;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Dedoc\Scramble\Attributes\QueryParameter;
 
 class ProvinceController extends Controller
 {
     /**
-     * Menampilkan semua data Province.
+     * Daftar Province
+     * 
+     * Mengembalikan Province per halaman (10 data) diurutkan berdasarkan id.
      */
-    public function index(): AnonymousResourceCollection
+    #[QueryParameter('page', description: 'Nomor Halaman', type: 'int', default: 1)]
+    public function index()
     {
-        $provinces = Province::orderBy('id')->get();
-
-        return ProvinceResource::collection($provinces);
+        return ProvinceResource::collection(Province::orderBy('id')->paginate(10));
     }
 
-    /**
-     * Menambahkan data Province.
-     */
-    public function store(ProvinceRequest $request): ProvinceResource
+    public function store(ProvinceRequest $request)
     {
         $province = Province::create($request->validated());
 
-        return new ProvinceResource($province);
+        return (new ProvinceResource($province))->response()->setStatusCode(201);
     }
 
-    /**
-     * Menampilkan satu data Province.
-     */
-    public function show(Province $province): ProvinceResource
+    public function show(Province $province)
     {
         return new ProvinceResource($province);
     }
 
-    /**
-     * Mengubah data Province.
-     */
-    public function update(
-        ProvinceRequest $request,
-        Province $province
-    ): ProvinceResource {
+    public function update(ProvinceRequest $request, Province $province)
+    {
         $province->update($request->validated());
 
         return new ProvinceResource($province);
     }
 
-    /**
-     * Menghapus data Province.
-     */
-    public function destroy(Province $province): JsonResponse
+    public function destroy(Province $province)
     {
-        // Memeriksa apakah Province masih memiliki City.
-        if ($province->cities()->exists()) {
-            return response()->json([
-                'message' => 'Province masih memiliki City.'
-            ], 409);
-        }
+        // Tugas 1: province yang masih punya city tidak boleh dihapus
+        abort_if($province->cities()->exists(), 409, 'Province still has cities.');
 
-        // Menghapus Province jika tidak memiliki City.
         $province->delete();
 
-        return response()->json([
-            'message' => 'Province berhasil dihapus.'
-        ], 200);
+        return response()->noContent();
     }
 }

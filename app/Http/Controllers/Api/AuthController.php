@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Dedoc\Scramble\Attributes\Response as ScrambleResponse;
 use Illuminate\Http\Response;
 
 class AuthController extends Controller
@@ -27,6 +29,7 @@ class AuthController extends Controller
     {
         return new UserResource(auth('api')->user());
     }
+    #[Response(401, 'Token tidak ada, rusak, sudah di-blaclist, atau melewati batas refresh', type:'array{message:string}')]
 
     public function refresh(): JsonResponse
     {
